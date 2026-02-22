@@ -36,7 +36,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "react-query"
 import useCustomToast from "../../hooks/useCustomToast"
 import { getRouteApi, useNavigate, useParams } from "@tanstack/react-router"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import {
   getQueryString,
   getRequestBody,
@@ -237,6 +237,7 @@ const ChatTeam = () => {
   const [input, setInput] = useState("")
   const [messages, setMessages] = useState<ChatResponse[]>([])
   const [isStreaming, setIsStreaming] = useState(false)
+  const abortControllerRef = useRef<AbortController | null>(null)
   useQuery(
     ["thread", threadId],
     () =>
@@ -333,6 +334,8 @@ const ChatTeam = () => {
   }
 
   const stream = async (id: number, threadId: string, data: TeamChat) => {
+    const controller = new AbortController()
+    abortControllerRef.current = controller
     const requestOptions = {
       method: "POST" as const,
       url: "/api/v1/teams/{id}/stream/{threadId}",
@@ -350,16 +353,28 @@ const ChatTeam = () => {
     const body = getRequestBody(requestOptions)
     const headers = await getHeaders(OpenAPI, requestOptions)
 
-    await fetchEventSource(url, {
-      openWhenHidden: true,
-      method: requestOptions.method,
-      headers,
-      body: JSON.stringify(body),
-      onmessage(message) {
-        const response: ChatResponse = JSON.parse(message.data)
-        processMessage(response)
-      },
-    })
+    try {
+      await fetchEventSource(url, {
+        openWhenHidden: true,
+        method: requestOptions.method,
+        headers,
+        body: JSON.stringify(body),
+        signal: controller.signal,
+        onmessage(message) {
+          const response: ChatResponse = JSON.parse(message.data)
+          processMessage(response)
+        },
+      })
+    } catch (error: any) {
+      if (error?.name === "AbortError") {
+        return
+      }
+      throw error
+    } finally {
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null
+      }
+    }
   }
 
   const chatTeam = async (data: TeamChat) => {
@@ -418,6 +433,12 @@ const ChatTeam = () => {
     setInput("")
   }
 
+  const onCancel = () => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort()
+    }
+  }
+
   const newChatHandler = () => {
     navigate({ search: {} })
     setMessages([])
@@ -450,7 +471,17 @@ const ChatTeam = () => {
           value={input}
           onChange={(e) => setInput(e.target.value)}
         />
-        <InputRightElement>
+        <InputRightElement width={isStreaming ? "7rem" : "3rem"}>
+          {isStreaming && (
+            <Button
+              size="sm"
+              mr={2}
+              variant="outline"
+              onClick={onCancel}
+            >
+              Cancel
+            </Button>
+          )}
           <IconButton
             type="submit"
             icon={<VscSend />}
