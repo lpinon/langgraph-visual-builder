@@ -156,7 +156,6 @@ class BaseNode:
         self, provider: str, model: str, base_url: str | None, temperature: float
     ):
         # If using proxy, then we need to pass base url
-        # TODO: Include ollama here once langchain-ollama bug is fixed
         if provider in ["openai"] and base_url:
             self.model = init_chat_model(
                 model,
@@ -168,7 +167,7 @@ class BaseNode:
             self.model = ChatOllama(
                 model=model,
                 temperature=temperature,
-                base_url=base_url if base_url else "http://host.docker.internal:11434",
+                base_url=base_url if base_url else "http://ollama:11434",
             )
         else:
             self.model = init_chat_model(

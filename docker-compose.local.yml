@@ -15,6 +15,37 @@ services:
       args:
         - VITE_API_URL=http://${DOMAIN?Variable not set}
 
+  backend:
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ollama
+    volumes:
+      - ./ollama-data:/root/.ollama
+    pull_policy: always
+    tty: true
+    restart: unless-stopped
+    networks:
+      - default
+
+  ollama-webui:
+    image: ghcr.io/ollama-webui/ollama-webui:main
+    container_name: ollama-webui
+    volumes:
+      - ollama-webui:/app/backend/data
+    depends_on:
+      - ollama
+    environment:
+      - OLLAMA_API_BASE_URL=http://ollama:11434/api
+    restart: unless-stopped
+    networks:
+      - default
+    ports:
+      - "3030:8080"
+
+volumes:
+  ollama-webui:
+
 networks:
   traefik-public:
     external: false
