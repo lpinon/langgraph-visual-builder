@@ -225,13 +225,58 @@ export function EditMember({
       }))
     : []
 
+  const [ollamaModels, setOllamaModels] = useState<ModelOption[]>([])
+  const [isLoadingModels, setIsLoadingModels] = useState(false)
+
   const modelProvider = watch("provider") as ModelProvider
-  const modelOptions: ModelOption[] = (AVAILABLE_MODELS[modelProvider] ?? []).map(
-    (model) => ({
-      label: model,
-      value: model,
-    }),
-  )
+  const baseUrl = watch("base_url")
+
+  const modelOptions: ModelOption[] =
+    modelProvider === "ollama" && ollamaModels.length > 0
+      ? ollamaModels
+      : (AVAILABLE_MODELS[modelProvider] ?? []).map((model) => ({
+          label: model,
+          value: model,
+        }))
+
+  const handleLoadOllamaModels = async () => {
+    if (modelProvider !== "ollama") {
+      return
+    }
+
+    if (ollamaModels.length > 0) {
+      return
+    }
+
+    try {
+      setIsLoadingModels(true)
+      const url =
+        baseUrl && baseUrl.trim() !== ""
+          ? `/api/v1/utils/ollama/models?base_url=${encodeURIComponent(
+              baseUrl.trim(),
+            )}`
+          : `/api/v1/utils/ollama/models`
+      const response = await fetch(url)
+
+      if (!response.ok) {
+        throw new Error("Unable to load Ollama models")
+      }
+
+      const data: { data?: string[] } = await response.json()
+      const uniqueNames = Array.from(new Set(data.data ?? []))
+
+      setOllamaModels(
+        uniqueNames.map((name) => ({
+          label: name,
+          value: name,
+        })),
+      )
+    } catch (error) {
+      showToast("Something went wrong.", "Unable to load Ollama models.", "error")
+    } finally {
+      setIsLoadingModels(false)
+    }
+  }
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} isCentered>
@@ -384,10 +429,12 @@ export function EditMember({
                       id="model"
                       name={name}
                       ref={ref}
+                      onMenuOpen={handleLoadOllamaModels}
                       onChange={(newValue) => onChange(newValue?.value)}
                       onBlur={onBlur}
                       value={{ value: value, label: value }}
                       options={modelOptions}
+                      isLoading={modelProvider === "ollama" && isLoadingModels}
                       useBasicStyles
                     />
                     <FormHelperText>
